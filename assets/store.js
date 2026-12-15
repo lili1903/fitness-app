@@ -8,7 +8,9 @@
  *     body: [ {date, weight, bodyFat, waist, hip} ],
  *     plan: [ {day, focus, exercises} ],
  *     food:    { 'YYYY-MM-DD': [ entry ] },
- *     exercise:{ 'YYYY-MM-DD': [ entry ] }
+ *     exercise:{ 'YYYY-MM-DD': [ entry ] },
+ *     water:   { 'YYYY-MM-DD': ml },
+ *     photos:  [ { id, date, dataUrl } ]
  *   }]
  * }
  * 后续接云端时，只需替换本模块的读写实现（storage adapter），上层不变。
@@ -54,6 +56,8 @@ const Store = {
       plan: [],
       food: {},
       exercise: {},
+      water: {},
+      photos: [],
     };
   },
 
@@ -159,6 +163,44 @@ const Store = {
     this.save();
   },
 
+  /* ---- 饮水记录（ml，按日期累计） ---- */
+  getWater(profileId, date) {
+    const p = this.getProfile(profileId);
+    return p && p.water && p.water[date] ? Number(p.water[date]) : 0;
+  },
+  addWater(profileId, date, ml) {
+    const p = this.getProfile(profileId);
+    if (!p) return;
+    p.water = p.water || {};
+    p.water[date] = Math.max(0, Number((p.water[date] || 0) + ml));
+    this.save();
+  },
+  removeWater(profileId, date) {
+    const p = this.getProfile(profileId);
+    if (!p || !p.water) return;
+    delete p.water[date];
+    this.save();
+  },
+
+  /* ---- 进度照片（本地 dataURL 归档） ---- */
+  getPhotos(profileId) {
+    const p = this.getProfile(profileId);
+    return p ? (p.photos || []) : [];
+  },
+  addPhoto(profileId, date, dataUrl) {
+    const p = this.getProfile(profileId);
+    if (!p) return;
+    p.photos = p.photos || [];
+    p.photos.push({ id: Calc.uid(), date, dataUrl });
+    this.save();
+  },
+  removePhoto(profileId, photoId) {
+    const p = this.getProfile(profileId);
+    if (!p) return;
+    p.photos = (p.photos || []).filter(ph => ph.id !== photoId);
+    this.save();
+  },
+
   /** 列出某档案所有有记录的日期（用于历史） */
   listRecordDates(profileId) {
     const p = this.getProfile(profileId);
@@ -182,6 +224,7 @@ const Store = {
       fat: Math.round(sum(food, 'fat') * 10) / 10,
       carb: Math.round(sum(food, 'carb') * 10) / 10,
       exerciseKcal: Math.round(sum(exercise, 'kcal') * 10) / 10,
+      waterMl: this.getWater(profileId, date),
       foodCount: food.length,
       exerciseCount: exercise.length,
     };
