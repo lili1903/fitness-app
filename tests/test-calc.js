@@ -1,5 +1,6 @@
 const fs = require('fs');
-const code = fs.readFileSync('../assets/calc.js', 'utf8');
+const path = require('path');
+const code = fs.readFileSync(path.join(__dirname, '..', 'assets', 'calc.js'), 'utf8');
 eval(code + '\n;globalThis.Calc = Calc;');
 const C = globalThis.Calc;
 let fail = 0;
