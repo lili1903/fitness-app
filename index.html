@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>健身记录</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <div id="app" class="layout">
+    <!-- 侧边栏挂载点 -->
+    <aside id="sidebar" class="sidebar" aria-label="主导航"></aside>
+    <div id="drawer-mask" class="drawer-mask" hidden></div>
+
+    <!-- 主内容区 -->
+    <main class="main">
+      <header class="topbar">
+        <button id="menu-btn" class="icon-btn" aria-label="打开菜单">☰</button>
+        <h1 id="page-title" class="page-title">概览</h1>
+        <span id="current-profile-tag" class="profile-tag"></span>
+      </header>
+      <section id="content" class="content"></section>
+    </main>
+  </div>
+
+  <!-- 通用弹窗挂载点 -->
+  <div id="modal-root"></div>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/calc.js"></script>
+  <script src="assets/store.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
