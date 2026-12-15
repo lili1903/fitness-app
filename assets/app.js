@@ -19,7 +19,7 @@ const App = {
 };
 
 const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------------- 初始化 ---------------- */
 function init() {
@@ -119,6 +119,25 @@ function viewOverview() {
   const net = Math.round((s.foodKcal - s.exerciseKcal) * 10) / 10;
   const weight = p.settings.weightKg || (p.body.length ? p.body[p.body.length - 1].weight : '');
 
+  // 近 7 天小结
+  const weekDays = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    weekDays.push(Store.daySummary(p.id, Calc.dateStr(d)));
+  }
+  const weekFood = Math.round(weekDays.reduce((a, x) => a + x.foodKcal, 0));
+  const weekEx = Math.round(weekDays.reduce((a, x) => a + x.exerciseKcal, 0));
+  const recentBody = Store.getBodyEntries(p.id).slice(-7);
+  const avgW = recentBody.length
+    ? Math.round(recentBody.reduce((a, b) => a + Number(b.weight || 0), 0) / recentBody.length * 10) / 10
+    : '—';
+  let pT = 0, fT = 0, cT = 0;
+  if (target != null) {
+    pT = Math.round(target * 0.30 / 4);
+    fT = Math.round(target * 0.25 / 9);
+    cT = Math.round(target * 0.45 / 4);
+  }
+
   return `
     <div class="grid">
       <div class="card">
@@ -143,12 +162,18 @@ function viewOverview() {
         <p class="muted" style="margin-top:10px">${tdee == null ? '请先在「①个人档案」填全性别、年龄、身高、体重，即可估算消耗与目标。' : '热量为估算值，仅供参考。'}</p>
       </div>
       <div class="card">
-        <h3>今日宏量营养素</h3>
+        <h3>近 7 天小结</h3>
         <div class="stat-row">
-          <div class="stat"><div class="num">${s.protein}</div><div class="lbl">蛋白质 g</div></div>
-          <div class="stat"><div class="num">${s.fat}</div><div class="lbl">脂肪 g</div></div>
-          <div class="stat"><div class="num">${s.carb}</div><div class="lbl">碳水 g</div></div>
+          <div class="stat"><div class="num">${weekFood}</div><div class="lbl">累计摄入 kcal</div></div>
+          <div class="stat"><div class="num">${weekEx}</div><div class="lbl">累计运动 kcal</div></div>
+          <div class="stat"><div class="num">${avgW}</div><div class="lbl">近 7 天平均体重 kg</div></div>
         </div>
+      </div>
+      <div class="card">
+        <h3>今日宏量营养素（已摄入 / 目标）</h3>
+        ${macroRow('蛋白质', s.protein, pT)}
+        ${macroRow('脂肪', s.fat, fT)}
+        ${macroRow('碳水', s.carb, cT)}
       </div>
     </div>`;
 }
@@ -241,7 +266,19 @@ function viewReport() {
     </div>
     <div class="card">
       <h3>体重趋势</h3>
-      <div class="chart-wrap">${weightChart(Store.getBodyEntries(p.id))}</div>
+      <div class="chart-wrap">${lineChart(Store.getBodyEntries(p.id), 'weight', '体重')}</div>
+    </div>
+    <div class="card">
+      <h3>体脂率趋势（%）</h3>
+      <div class="chart-wrap">${lineChart(Store.getBodyEntries(p.id), 'bodyFat', '体脂')}</div>
+    </div>
+    <div class="card">
+      <h3>腰围趋势（cm）</h3>
+      <div class="chart-wrap">${lineChart(Store.getBodyEntries(p.id), 'waist', '腰围')}</div>
+    </div>
+    <div class="card">
+      <h3>臀围趋势（cm）</h3>
+      <div class="chart-wrap">${lineChart(Store.getBodyEntries(p.id), 'hip', '臀围')}</div>
     </div>
     <div class="card">
       <h3>历史记录</h3>
@@ -249,23 +286,32 @@ function viewReport() {
     </div>`;
 }
 
-function weightChart(entries) {
-  const pts = entries.filter(e => Number(e.weight));
-  if (pts.length < 1) return '<div class="empty">暂无体重数据</div>';
+function lineChart(entries, field, label) {
+  const pts = entries.filter(e => Number(e[field]));
+  if (pts.length < 1) return '<div class="empty">暂无' + label + '数据</div>';
   const w = 320, h = 140, pad = 28;
-  const weights = pts.map(e => Number(e.weight));
-  const min = Math.min(...weights), max = Math.max(...weights);
+  const vals = pts.map(e => Number(e[field]));
+  const min = Math.min(...vals), max = Math.max(...vals);
   const range = (max - min) || 1;
   const x = i => pad + (i * (w - 2 * pad)) / Math.max(pts.length - 1, 1);
   const y = v => h - pad - ((v - min) / range) * (h - 2 * pad);
-  const line = pts.map((e, i) => `${x(i)},${y(Number(e.weight))}`).join(' ');
-  const dots = pts.map((e, i) => `<circle cx="${x(i)}" cy="${y(Number(e.weight))}" r="3.5" fill="#0f766e"/>`).join('');
+  const line = pts.map((e, i) => `${x(i)},${y(Number(e[field]))}`).join(' ');
+  const dots = pts.map((e, i) => `<circle cx="${x(i)}" cy="${y(Number(e[field]))}" r="3.5" fill="#0f766e"/>`).join('');
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">
     <polyline points="${line}" fill="none" stroke="#0f766e" stroke-width="2.5"/>
     ${dots}
     <text x="4" y="14" class="muted" font-size="11">${min.toFixed(1)}</text>
     <text x="4" y="${h - 8}" class="muted" font-size="11">${max.toFixed(1)}</text>
   </svg>`;
+}
+
+function macroRow(name, consumed, target) {
+  const pct = target > 0 ? Math.min(100, Math.round(consumed / target * 100)) : 0;
+  return `
+    <div class="macro-row">
+      <div class="macro-head"><span>${name}</span><span>${consumed} / ${target} g</span></div>
+      <div class="macro-bar"><div class="macro-fill" style="width:${pct}%"></div></div>
+    </div>`;
 }
 
 /* 训练计划 */
@@ -346,6 +392,7 @@ function viewToday() {
   const date = App.historyDate || Calc.todayStr();
   const food = Store.getFood(p.id, date);
   const exercise = Store.getExercise(p.id, date);
+  const photos = Store.getPhotos(p.id).filter(ph => ph.date === date);
   const s = Store.daySummary(p.id, date);
 
   const foodRows = food.map(e => `
@@ -363,7 +410,7 @@ function viewToday() {
     <div class="list-item">
       <div class="li-main">
         <div class="li-title">${esc(e.name)}</div>
-        <div class="li-sub">${esc(e.category)} · ${e.minutes} 分钟${e.sets ? ` · ${e.sets} 组` : ''}${e.reps ? ` ×${e.reps}` : ''}${e.load ? ` · ${e.load}kg` : ''} · MET ${e.met}</div>
+        <div class="li-sub">${esc(e.category)} · ${e.minutes} 分钟${e.sets ? ` · ${e.sets} 组` : ''}${e.reps ? ` ×${e.reps}` : ''}${e.load ? ` · ${e.load}kg` : ''}${e.rpe ? ` · RPE ${e.rpe}` : ''} · MET ${e.met}</div>
       </div>
       <div class="li-val">${e.kcal} kcal
         <button class="btn sm danger" data-action="del-exercise" data-id="${e.id}">删</button>
@@ -379,6 +426,28 @@ function viewToday() {
         <div class="stat"><div class="num">${s.protein}/${s.fat}/${s.carb}</div><div class="lbl">蛋白/脂肪/碳水 g</div></div>
       </div>
       ${date !== Calc.todayStr() ? `<p class="muted" style="margin-top:8px">正在查看 ${date}（历史只读，如需修改请回到当日记录）。</p>` : ''}
+    </div>
+    <div class="card">
+      <h3>饮水</h3>
+      <div class="stat-row">
+        <div class="stat"><div class="num">${s.waterMl}</div><div class="lbl">当日饮水 ml</div></div>
+        <div class="stat" style="display:flex;gap:8px;align-items:center">
+          <button class="btn secondary sm" data-action="add-water" data-ml="-250">−250</button>
+          <button class="btn secondary sm" data-action="add-water" data-ml="250">＋250 ml</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>进度照片（${photos.length}）</h3>
+      ${photos.length ? `<div class="photo-grid">${photos.map(ph => `
+        <div class="photo-item">
+          <img src="${ph.dataUrl}" alt="进度照片" />
+          <button class="btn sm danger" data-action="del-photo" data-id="${ph.id}">删</button>
+        </div>`).join('')}</div>` : '<div class="empty">暂无进度照片</div>'}
+      ${date === Calc.todayStr() ? `<div class="btn-row">
+        <input type="file" id="photo-input" accept="image/*" hidden />
+        <button class="btn secondary" data-action="add-photo">＋ 上传照片</button>
+      </div>` : ''}
     </div>
     <div class="card">
       <h3>饮食（${food.length}）</h3>
@@ -505,6 +574,22 @@ function handleAction(action, btn, e) {
     case 'del-food': Store.removeFood(p.id, App.historyDate || Calc.todayStr(), btn.dataset.id); render(); break;
     case 'add-exercise': exerciseModal(); break;
     case 'del-exercise': Store.removeExercise(p.id, App.historyDate || Calc.todayStr(), btn.dataset.id); render(); break;
+    case 'add-water': Store.addWater(p.id, App.historyDate || Calc.todayStr(), Number(btn.dataset.ml)); render(); break;
+    case 'del-photo': Store.removePhoto(p.id, btn.dataset.id); render(); break;
+    case 'add-photo': {
+      const date = App.historyDate || Calc.todayStr();
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'image/*';
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => { Store.addPhoto(p.id, date, reader.result); render(); };
+        reader.readAsDataURL(file);
+      });
+      input.click();
+      break;
+    }
     case 'view-date': App.historyDate = btn.dataset.id; location.hash = '#/today'; render(); break;
     case 'close-modal': closeModal(); break;
   }
@@ -633,6 +718,7 @@ function exerciseModal() {
       <div class="field"><label>组数（可选）</label><input id="ex-sets" type="number" min="1" /></div>
       <div class="field"><label>次数（可选）</label><input id="ex-reps" type="number" min="1" /></div>
       <div class="field"><label>负荷 kg（可选）</label><input id="ex-load" type="number" step="0.5" /></div>
+      <div class="field"><label>RPE（1–10，可选）</label><input id="ex-rpe" type="number" min="1" max="10" step="0.5" /></div>
     </div>
     <p class="muted" id="ex-preview" style="margin-top:10px"></p>`,
     `<button class="btn secondary" data-action="close-modal">取消</button>
@@ -659,6 +745,7 @@ function exerciseModal() {
       id: Calc.uid(), name: ex.name, category: ex.category, met: ex.met, minutes: min,
       kcal: Calc.exerciseKcal(ex.met, weight, min),
       sets: $('#ex-sets').value || '', reps: $('#ex-reps').value || '', load: $('#ex-load').value || '',
+      rpe: $('#ex-rpe').value || '',
     });
     closeModal(); render();
   });
